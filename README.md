@@ -1,28 +1,48 @@
-# Since
+<p align="center">
+  <img src="Since/Assets.xcassets/AppIcon.appiconset/Icon.png" width="112" alt="Since app icon">
+</p>
 
-A local iPhone task log for iOS 27. Open `Since.xcodeproj` in Xcode 27 and run the Since scheme. The app and WidgetKit extension use Swift 6 with complete concurrency checking and Apple frameworks only.
+<h1 align="center">Since</h1>
 
-## Using Since
+<p align="center">An iPhone app that shows how long it’s been since you last did something.</p>
 
-- Tap **+** in the toolbar to create a task. Under **Icon**, choose **None**, **Emoji**, or **Symbol**. Choose one of 24 preset tints or tap **Custom Color** for a specific shade. The 36 shortcuts include a pill that can be tinted light or dark orange. **Browse Symbols** searches 7,863 SF Symbols by name, including variants like “pill circle”. Leave all switches off for a simple elapsed-time log.
-- Tap the **+** on the left of a task to log a completion now. Tap **Undo** in the top banner within five seconds to remove the most recent log and recalculate timers. Swipe the banner up to dismiss it and keep the completion. A new log replaces the previous Undo offer. Tasks with completions appear first, newest first. Tasks with no history follow alphabetically.
-- Tap the task row for details, history, and **Log Past Completion**. Tap a timestamp there or in **History** to change the date and time. **One Hour Ago** sets the picker relative to now. Save to apply the correction. Swipe a completion to delete it.
-- **Edit** changes a task's name, icon, and timing settings. Deleting the task also removes its history.
+Did I water the fern yesterday or the day before? How long ago did I walk the dog? Was that my second cup of coffee or my third? Tap once in Since to log what you did. The task list shows the last time you did each thing, and History keeps every entry.
 
-## Optional timing
+| Tasks | Timer settings | History |
+| :---: | :---: | :---: |
+| [![Elapsed times for recent tasks, a coffee countdown and an overdue fridge cleaning](docs/screenshots/tasks.png)](docs/screenshots/tasks.png) | [![Coffee settings with a three-hour minimum interval and a limit of three cups in 24 hours](docs/screenshots/editor.png)](docs/screenshots/editor.png) | [![Coffee and dog walks in reverse chronological order, grouped by recency](docs/screenshots/history.png)](docs/screenshots/history.png) |
 
-The minimum interval runs from the latest completion. The rolling maximum counts the preceding 86,400 seconds. A completion exactly 24 hours old drops out. When both rules apply, the wait ends when both allow another completion. Since warns at the limit and asks before logging early. These are user-defined reminders. “Ready” means only that the configured rules are satisfied.
+*Screenshots use fictional tasks and entries. Select an image to see it full size.*
 
-The badge shows the countdown, limit, or ready state. Below it, the count shows how many completions fall inside the rolling 24-hour window. Each progress bar fills from the last completion to its deadline. An additional named timer starts at the latest completion independently. Notifications cover both the main wait and the extra timer. With Live Activity enabled, the Lock Screen shows both timers and the compact Dynamic Island shows the primary countdown.
+## Tracking a task
 
-iOS controls Live Activity visibility and duration. While the app is suspended, a finished countdown may remain at zero until the app runs again. A local notification can still fire. No server, cloud sync, or remote pushes are involved.
+1. **Tap + in the toolbar.** Name the task and optionally add an emoji or a symbol in a color you choose. Leave the switches off to track elapsed time alone.
+2. **Tap + beside the task** each time you do it. The task moves to the top of **Today**. Tap **Undo** within five seconds if you logged it by mistake. You can also touch and hold the Since icon on the Home Screen to log a recent task.
+3. **Tap the task** to see its history. If you forgot to log something, choose **Log Past Completion** and enter the original time. Tap **Edit** to change the task or its timers.
+4. **Open History** to see entries across all tasks, newest first. Tap a timestamp to correct it or swipe an entry to delete it. Since recalculates reminders and countdowns when the log changes.
 
-The app writes tasks and their histories atomically to Application Support with complete file protection. It waits for the app to be active and protected data to be available, then retries temporary read failures. If loading still fails, use **Try Again** or bring Since back to the foreground. Until loading succeeds, Since blocks edits and leaves scheduled alerts alone. The Swift Testing suite covers ordering, edits, persistence, rolling windows, limit warnings, and independent timers.
+To track another plant on the same schedule, touch and hold the first task and choose **Duplicate Task**. The copy keeps the icon and settings and starts with an empty history.
 
-## Symbol catalog
+### Setting a frequency
 
-`Since/Symbols.txt` lists symbol names from the installed Apple symbol catalog for iOS 27, excluding restricted entries and aliases. iOS renders the artwork. The test suite checks each name with `UIImage(systemName:)`. Custom colors are stored as sRGB components and carried into Live Activities.
+If you want to clean the fridge once a week, turn on **Frequency** and choose **Every week**. A week after your last cleaning, the elapsed time turns red. Log the next cleaning and the week starts over, even if you were a few days late.
 
-## Device checks
+Choose days, weeks, months or years. **Remind me once** sends a single silent notification when the interval passes. Tasks stay neutral until you log them for the first time.
 
-Enable both alerts and Live Activity for a task with short, different intervals. Log it, lock the phone, and check both deadlines. Verify notifications and the Dynamic Island. Edit the completion to one hour ago and confirm that expired countdowns disappear and pending alerts are canceled.
+### Reading the timers
+
+Say you want to wait three hours between coffees and have at most three in 24 hours. Set **Minimum interval** to three hours and **24-hour limit** to three. After your third cup, the countdown runs until both rules are satisfied. Each cup drops out of the count exactly 24 hours after you logged it, even across midnight.
+
+Since asks for confirmation if you log early or go over the limit. **Ready** means your timing rules are satisfied. You can also name an **Additional timer** that starts with each completion and runs independently.
+
+Turn on **Notifications** for an alert when each timer ends. Tasks with **Live Activity** enabled share one activity on the Lock Screen and in the Dynamic Island. The Lock Screen shows the two tasks with the soonest deadlines and a count of any others.
+
+## Keeping your log private
+
+Since works offline and saves tasks and history in a protected file on your iPhone. There’s no account, server or cloud sync. Notifications are local. If you enable Live Activity, task names and countdowns can appear on your Lock Screen.
+
+## Run it locally
+
+Open [Since.xcodeproj](Since.xcodeproj) in Xcode 27, select the **Since** scheme and run on an iPhone simulator with iOS 27. Press **⌘U** to run the tests.
+
+For your own device build, select your signing team and use your own bundle identifiers for the app and Live Activity extension. See the [testing guide](docs/testing.md) for storage behavior, symbol validation and on-device checks for notifications and Live Activities.
