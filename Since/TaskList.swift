@@ -2,7 +2,8 @@ import SwiftUI
 
 struct TaskList: View {
     @Environment(TaskStore.self) private var store
-    @State private var adding = false
+    @State private var draft: TrackedTask?
+    let today: Date
 
     var body: some View {
         List {
@@ -11,16 +12,29 @@ struct TaskList: View {
                     Link(warning, destination: URL(string: UIApplication.openSettingsURLString)!)
                 }
             }
-            ForEach(store.tasks) { task in
-                HStack(spacing: 4) {
-                    LogButton(task: task, compact: true)
-                    NavigationLink(value: task.id) {
-                        TaskRow(task: task)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
+            let groups = Dictionary(grouping: store.tasks) { $0.recency(at: today) }
+            ForEach(TrackedTask.Recency.allCases, id: \.self) { period in
+                if let tasks = groups[period] {
+                    Section(period.rawValue) {
+                        ForEach(tasks) { task in
+                            HStack(spacing: 4) {
+                                LogButton(task: task, compact: true)
+                                NavigationLink(value: task.id) {
+                                    TaskRow(task: task)
+                                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                        .contentShape(Rectangle())
+                                }
+                                .navigationLinkIndicatorVisibility(.hidden)
+                            }
+                            .listRowInsets(.leading, 6)
+                            .contextMenu {
+                                Button("Duplicate Task", systemImage: "plus.square.on.square") {
+                                    draft = task.duplicate()
+                                }
+                            }
+                        }
                     }
                 }
-                .listRowInsets(.leading, 6)
             }
         }
         .overlay {
@@ -30,16 +44,16 @@ struct TaskList: View {
                 } description: {
                     Text("Add a task to see how long it’s been since you last did it.")
                 } actions: {
-                    Button("Add Task") { adding = true }.buttonStyle(.borderedProminent)
+                    Button("Add Task") { draft = TrackedTask() }.buttonStyle(.borderedProminent)
                 }
             }
         }
         .navigationTitle("Since")
         .toolbar {
-            Button("Add Task", systemImage: "plus") { adding = true }
+            Button("Add Task", systemImage: "plus") { draft = TrackedTask() }
         }
         .navigationDestination(for: UUID.self) { TaskDetail(id: $0) }
-        .sheet(isPresented: $adding) { TaskEditor(task: TrackedTask()) }
+        .sheet(item: $draft) { TaskEditor(task: $0) }
     }
 }
 
@@ -47,38 +61,26 @@ struct LogButton: View {
     @Environment(TaskStore.self) private var store
     let task: TrackedTask
     var compact = false
-    @State private var caution: String?
+    private static let logIcon = "plus.circle.fill"
 
     var body: some View {
         Button {
-            let timing = Timing(task, at: .now)
-            if let next = timing.next {
-                let reason = timing.limitEnds == nil ? "The interval hasn’t ended." : "You’ve reached the 24-hour limit."
-                caution = "\(reason) The wait ends \(next.formatted(date: .abbreviated, time: .shortened))."
-            } else {
-                store.record(task)
-            }
+            store.requestLog(task.id)
         } label: {
             if compact {
-                Image(systemName: "plus.circle.fill")
+                Image(systemName: Self.logIcon)
                     .font(.title2)
                     .foregroundStyle(.tint)
                     .frame(width: 48, height: 48)
                     .contentShape(Rectangle())
                     .accessibilityLabel("Log \(task.name)")
-                    .accessibilityHint("Adds a completion for now")
+                    .accessibilityHint("Adds an entry for the current time")
             } else {
-                Label("Mark as Done", systemImage: "checkmark.circle")
+                Label("Log Now", systemImage: Self.logIcon)
                     .foregroundStyle(.tint)
             }
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.success, trigger: task.history.first?.id)
-        .alert("Log \(task.name) Anyway?", isPresented: Binding(
-            get: { caution != nil }, set: { if !$0 { caution = nil } }
-        )) {
-            Button("Log Anyway", role: .destructive) { store.record(task) }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text(caution ?? "") }
     }
 }

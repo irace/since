@@ -1,5 +1,9 @@
 import Foundation
 
+extension Completion {
+    var windowEnd: Date { date.addingTimeInterval(86_400) }
+}
+
 struct Timing {
     var count = 0
     var limitEnds: Date?
@@ -7,16 +11,24 @@ struct Timing {
     var extraEnds: Date?
     var next: Date? { [limitEnds, intervalEnds].compactMap { $0 }.max() }
 
+    static func wouldExceedLimit(_ task: TrackedTask, logging date: Date,
+                                 replacing entry: Completion?, now: Date = .now) -> Bool {
+        guard task.maximum > 0 else { return false }
+        var updated = task
+        updated.record(at: date, replacing: entry)
+        let count = Timing(updated, at: now).count
+        return count > task.maximum && count > Timing(task, at: now).count
+    }
+
     init(_ task: TrackedTask, at now: Date) {
         guard let last = task.last else { return }
         if task.maximum > 0 {
             // History is newest first. Even after an override, enough events must
             // expire to bring the count strictly below the maximum.
-            let day: TimeInterval = 86_400
-            let recent = task.history.prefix { $0.date > now.addingTimeInterval(-day) }
+            let recent = task.history.prefix { $0.windowEnd > now }
             count = recent.count
             if count >= task.maximum {
-                limitEnds = recent[task.maximum - 1].date.addingTimeInterval(day)
+                limitEnds = recent[task.maximum - 1].windowEnd
             }
         }
         func deadline(_ minutes: Int) -> Date? {

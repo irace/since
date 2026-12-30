@@ -3,27 +3,68 @@ import SwiftUI
 import WidgetKit
 
 struct TimerLines: View {
-    let timers: [TimerSnapshot]
+    let groups: [TimerAttributes.Group]
+
+    private var paired: Bool { groups.count > 1 }
+    private var detailed: Bool { groups.prefix(2).contains { $0.timers.count > 1 } }
+
+    private var showLabels: Bool { detailed || groups.prefix(2).contains { $0.next.extra } }
+
+    var lockScreen: some View {
+        self.padding(.horizontal, 18)
+            .padding(.vertical, detailed ? (groups.count > 2 ? 8 : 12) : 16)
+    }
+
     var body: some View {
-        VStack(alignment: .leading) {
-            HStack(spacing: 6) {
-                timers.first?.symbol?.image
-                Text(timers.first?.title ?? "Since").lineLimit(1)
-            }
-            .font(.headline)
-            ForEach(timers) { timer in
-                HStack {
-                    Text(timer.label).lineLimit(1)
-                    Text(timerInterval: timer.start...timer.end)
-                        .monospacedDigit().multilineTextAlignment(.trailing)
+        VStack(spacing: 6) {
+            HStack(alignment: .top, spacing: 24) {
+                ForEach(groups.prefix(2)) { group in
+                    VStack(alignment: .leading, spacing: detailed ? 6 : 9) {
+                        HStack(spacing: 6) {
+                            group.next.symbol?.image
+                            Text(group.next.title).lineLimit(1)
+                        }
+                        .font(paired ? .subheadline.weight(.semibold) : .headline)
+
+                        ForEach(group.timers) { timer in
+                            VStack(alignment: .leading, spacing: detailed ? 2 : 7) {
+                                if paired {
+                                    if showLabels {
+                                        label(timer).font(.caption)
+                                    }
+                                    countdown(timer)
+                                        .font(.system(detailed ? .body : .title2, design: .rounded, weight: .medium))
+                                } else {
+                                    HStack {
+                                        label(timer)
+                                        countdown(timer).multilineTextAlignment(.trailing)
+                                    }
+                                    .font(.body)
+                                }
+                                ProgressView(timerInterval: timer.start...timer.end, countsDown: false) {
+                                    Text(timer.label)
+                                } currentValueLabel: { EmptyView() }
+                                .labelsHidden()
+                                .tint(timer.extra ? .cyan : .mint)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                ProgressView(timerInterval: timer.start...timer.end, countsDown: false) {
-                    Text(timer.label)
-                } currentValueLabel: { EmptyView() }
-                .labelsHidden()
-                .tint(timer.extra ? .cyan : .mint)
+            }
+            if groups.count > 2 {
+                Text("+\(groups.count - 2) more").font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func label(_ timer: TimerSnapshot) -> some View {
+        Text(timer.label).foregroundStyle(.secondary).lineLimit(1)
+    }
+
+    private func countdown(_ timer: TimerSnapshot) -> some View {
+        Text(timerInterval: timer.start...timer.end)
+            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
     }
 }
 
@@ -35,25 +76,32 @@ struct SinceLiveActivity: Widget {
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TimerAttributes.self) { context in
-            TimerLines(timers: context.state.timers)
-                .padding()
-                .foregroundStyle(ink)
-                .activityBackgroundTint(canvas)
-                .activitySystemActionForegroundColor(ink)
+            let timers = context.state.running(at: .now, isStale: context.isStale)
+            let groups = TimerAttributes.ContentState(timers: timers).groups
+            if timers.isEmpty {
+                Color.clear.frame(height: 0).activityBackgroundTint(.clear)
+            } else {
+                TimerLines(groups: groups)
+                    .lockScreen
+                    .foregroundStyle(ink)
+                    .activityBackgroundTint(canvas)
+                    .activitySystemActionForegroundColor(ink)
+            }
         } dynamicIsland: { context in
-            let timers = context.state.timers
+            let timers = context.state.running(at: .now, isStale: context.isStale)
+            let groups = TimerAttributes.ContentState(timers: timers).groups
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.center) {
-                    TimerLines(timers: timers)
+                    if !timers.isEmpty { TimerLines(groups: groups) }
                 }
             } compactLeading: {
-                Image(systemName: "timer")
+                if !timers.isEmpty { Image(systemName: "timer") }
             } compactTrailing: {
-                if let timer = timers.first {
+                if let timer = groups.count > 1 ? groups.first?.next : timers.first {
                     Text(timerInterval: timer.start...timer.end).monospacedDigit().frame(width: 68)
                 }
             } minimal: {
-                Image(systemName: "timer")
+                if !timers.isEmpty { Image(systemName: "timer") }
             }
         }
     }

@@ -87,7 +87,7 @@ struct TaskRow: View {
                 if let last = task.last {
                     if let next = timing.next {
                         CountdownBar(range: last...next, date: context.date,
-                                     colors: timing.limitEnds == nil ? [.teal, .mint] : [.orange, .yellow])
+                                     colors: timing.count > task.maximum ? [.orange, .yellow] : [.teal, .mint])
                             .accessibilityHidden(true)
                     }
                     if let end = timing.extraEnds {
@@ -102,7 +102,16 @@ struct TaskRow: View {
 
     @ViewBuilder private func elapsed(at date: Date) -> some View {
         if let last = task.last {
-            if date.timeIntervalSince(last) < 60 {
+            if let frequency = task.frequency, let next = task.nextFrequencyDate(), date >= next {
+                HStack(spacing: 5) {
+                    Text(last, format: .relative(presentation: .numeric))
+                    Text("·").accessibilityHidden(true)
+                    Text(frequency.description)
+                }
+                .foregroundStyle(Color.red.mix(with: .primary, by: 0.22))
+                .accessibilityElement(children: .combine)
+                .accessibilityValue("Past usual interval")
+            } else if date.timeIntervalSince(last) < 60 {
                 Text("Just now")
             } else {
                 Text(last, format: .relative(presentation: .numeric))
@@ -114,19 +123,24 @@ struct TaskRow: View {
 
     @ViewBuilder private func count(_ timing: Timing) -> some View {
         if task.maximum > 0 && task.last != nil {
-            Text("\(timing.count) of \(task.maximum) in 24h")
+            Text("\(timing.count) of \(task.maximum) (24h)")
                 .accessibilityLabel("\(timing.count) of \(task.maximum) in the last 24 hours")
         }
     }
 
     @ViewBuilder private func status(_ timing: Timing, at date: Date) -> some View {
         if task.last != nil && (task.intervalMinutes > 0 || task.maximum > 0) {
-            let limited = timing.limitEnds != nil
-            let color: Color = limited ? .orange : (timing.next == nil ? .green : .teal)
+            let color: Color = timing.count > task.maximum ? .orange : (timing.next == nil ? .green : .teal)
             HStack(spacing: 4) {
-                if let next = timing.next {
+                if timing.limitEnds != nil, let next = timing.next {
+                    if Calendar.current.isDate(next, inSameDayAs: date) {
+                        Text("Next available at \(next, style: .time)")
+                    } else {
+                        Text("Next available \(next.formatted(date: .abbreviated, time: .shortened))")
+                    }
+                } else if let next = timing.next {
                     let remaining = Duration.seconds(next.timeIntervalSince(date).rounded(.up))
-                    Text(limited ? "Limit reached" : "Next in")
+                    Text("Next in")
                     Text(remaining.formatted(.time(pattern: remaining >= .seconds(3600)
                         ? .hourMinuteSecond : .minuteSecond))).monospacedDigit()
                 } else {

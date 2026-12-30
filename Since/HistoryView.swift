@@ -2,6 +2,8 @@ import SwiftUI
 
 struct HistoryView: View {
     @Environment(TaskStore.self) private var store
+    let today: Date
+
     private struct Event: Identifiable {
         let task: TrackedTask
         let entry: Completion
@@ -12,8 +14,19 @@ struct HistoryView: View {
         let events = store.tasks.flatMap { task in
             task.history.map { Event(task: task, entry: $0) }
         }.sorted { $0.entry.date > $1.entry.date }
-        List(events) { event in
-            HistoryRow(task: event.task, entry: event.entry, showName: true)
+        let groups = Dictionary(grouping: events) {
+            TrackedTask.Recency.group(for: $0.entry.date, at: today)
+        }
+        List {
+            ForEach(TrackedTask.Recency.allCases, id: \.self) { period in
+                if let entries = groups[period] {
+                    Section(period.rawValue) {
+                        ForEach(entries) { event in
+                            HistoryRow(task: event.task, entry: event.entry, showName: true)
+                        }
+                    }
+                }
+            }
         }
         .overlay {
             if events.isEmpty {
@@ -34,14 +47,22 @@ struct HistoryRow: View {
 
     var body: some View {
         Button { editing = true } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                if showName { TaskTitle(task: task) }
-                Text(entry.date, format: .dateTime.month().day().year().hour().minute().second())
-                    .font(showName ? .subheadline : .body)
-                    .foregroundStyle(showName ? .secondary : .primary)
+            if !showName && task.maximum > 0 {
+                TimelineView(.explicit([entry.date, entry.windowEnd])) { context in
+                    HStack(spacing: 8) {
+                        timestamp
+                        if context.date < entry.windowEnd {
+                            Circle()
+                                .fill(.tint)
+                                .frame(width: 8, height: 8)
+                                .accessibilityLabel("Counts toward the 24-hour limit")
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+            } else {
+                timestamp.contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityHint("Edit completion time")
@@ -52,6 +73,16 @@ struct HistoryRow: View {
             }
         }
     }
+
+    private var timestamp: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if showName { TaskTitle(task: task) }
+            Text(entry.date, format: .dateTime.month().day().year().hour().minute().second())
+                .font(showName ? .subheadline : .body)
+                .foregroundStyle(showName ? .secondary : .primary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
 struct CompletionEditor: View {
@@ -60,6 +91,7 @@ struct CompletionEditor: View {
     let task: TrackedTask
     let entry: Completion?
     @State private var date: Date
+    @State private var confirmingLimit = false
 
     init(task: TrackedTask, entry: Completion?) {
         self.task = task
@@ -81,12 +113,28 @@ struct CompletionEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        dismiss()
-                        store.record(task, at: date, replacing: entry)
+                        guard let current = store.tasks.first(where: { $0.id == task.id }) else { return }
+                        if Timing.wouldExceedLimit(current, logging: date, replacing: entry) {
+                            confirmingLimit = true
+                        } else {
+                            save()
+                        }
                     }
                 }
             }
         }
+        .modifier(LogFeedback(editor: true))
+        .alert("Save Anyway?", isPresented: $confirmingLimit) {
+            Button("Save Anyway", role: .destructive) { save() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Saving would exceed your limit of \(task.maximum) in the last 24 hours.")
+        }
         .presentationDetents([.medium, .large])
+    }
+
+    private func save() {
+        dismiss()
+        store.record(task, at: date, replacing: entry)
     }
 }

@@ -79,18 +79,45 @@ final class TaskStore {
         }
     }
 
+    struct LogWarning {
+        let id: UUID
+        let name: String
+        let message: String
+    }
+
+    var editorPresented = false
+    var warning: LogWarning?
+
+    func saveSettings(_ draft: TrackedTask) -> Bool {
+        var updated = draft
+        // A shortcut may have logged the task while this draft was open.
+        if let current = tasks.first(where: { $0.id == draft.id }) {
+            updated.history = current.history
+        }
+        return save(updated)
+    }
+
+    func requestLog(_ id: UUID, at date: Date = .now) {
+        guard let task = tasks.first(where: { $0.id == id }) else {
+            message = "This task is no longer available."
+            return
+        }
+        let timing = Timing(task, at: date)
+        guard let next = timing.next else {
+            record(task, at: date)
+            return
+        }
+        let reason = timing.limitEnds == nil ? "The interval hasn’t ended." : "Logging now would exceed your limit of \(task.maximum) in 24 hours."
+        warning = LogWarning(id: id, name: task.name,
+                             message: "\(reason) The wait ends \(next.formatted(date: .abbreviated, time: .shortened)).")
+    }
+
     func record(_ task: TrackedTask, at date: Date = .now, replacing entry: Completion? = nil) {
-        var updated = task
+        var updated = tasks.first(where: { $0.id == task.id }) ?? task
         let completion = updated.record(at: date, replacing: entry)
         guard save(updated) else { return }
         if entry == nil {
             recentLog = RecentLog(taskID: task.id, completion: completion)
-        }
-        if task.maximum > 0 {
-            let timing = Timing(updated, at: .now)
-            if let end = timing.limitEnds {
-                message = "\(task.name) has been logged \(timing.count) times in the last 24 hours. Your limit is \(task.maximum). The count falls below the limit \(end.formatted(date: .abbreviated, time: .shortened))."
-            }
         }
     }
 

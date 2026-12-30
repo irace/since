@@ -1,1 +1,8 @@
-<plist version="1.0"><dict/></plist>
+<plist version="1.0">
+<dict>
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array><string>me.irace.since.expireTimers</string></array>
+    <key>UIBackgroundModes</key>
+    <array><string>fetch</string></array>
+</dict>
+</plist>

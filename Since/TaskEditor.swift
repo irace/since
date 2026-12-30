@@ -28,6 +28,24 @@ struct TaskEditor: View {
                     }
                 }
                 Section {
+                    Toggle("Frequency", isOn: Binding(
+                        get: { task.frequency != nil },
+                        set: { task.frequency = $0 ? Frequency() : nil }
+                    ))
+                    if let frequency = Binding($task.frequency) {
+                        Stepper(frequency.wrappedValue.description, value: frequency.count, in: 1...999)
+                        Picker("Unit", selection: frequency.unit) {
+                            ForEach(Frequency.Unit.allCases, id: \.self) { unit in
+                                Text(unit.rawValue.capitalized + (frequency.count.wrappedValue == 1 ? "" : "s")).tag(unit)
+                            }
+                        }
+                        Toggle("Remind me once", isOn: frequency.remind)
+                            .accessibilityHint("Send one silent notification when the interval passes.")
+                    }
+                } footer: {
+                    Text("Choose how often you usually do this. The elapsed time turns red when that interval passes.")
+                }
+                Section {
                     MinutesField(title: "Minimum interval", minutes: $task.intervalMinutes)
                     Toggle("24-hour limit", isOn: enabled($task.maximum))
                     if task.maximum > 0 {
@@ -66,12 +84,13 @@ struct TaskEditor: View {
                         task.extraName = task.extraName.trimmingCharacters(in: .whitespacesAndNewlines)
                         if task.extraName.isEmpty { task.extraName = "Additional timer" }
                         if !task.hasTimers { task.notify = false; task.showLive = false }
-                        if store.save(task) { dismiss() } else { failed = true }
+                        if store.saveSettings(task) { dismiss() } else { failed = true }
                     }
                     .disabled(task.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .alert("Couldn’t save task", isPresented: $failed) {
+            .modifier(LogFeedback(editor: true))
+        .alert("Couldn’t save task", isPresented: $failed) {
                 Button("OK") { store.message = nil }
             } message: { Text(store.message ?? "") }
         }

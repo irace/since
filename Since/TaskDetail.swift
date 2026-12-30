@@ -4,7 +4,7 @@ struct TaskDetail: View {
     @Environment(TaskStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let id: UUID
-    @State private var editing = false
+    @State private var draft: TrackedTask?
     @State private var deleting = false
     @State private var backdating = false
 
@@ -13,6 +13,9 @@ struct TaskDetail: View {
             List {
                 Section {
                     TaskRow(task: task)
+                    if let frequency = task.frequency {
+                        LabeledContent("Frequency", value: frequency.description)
+                    }
                     LogButton(task: task)
                     Button("Log Past Completion", systemImage: "calendar.badge.plus") {
                         backdating = true
@@ -25,13 +28,16 @@ struct TaskDetail: View {
                     }
                 }
                 Section {
+                    Button("Duplicate Task", systemImage: "plus.square.on.square") {
+                        draft = task.duplicate()
+                    }
                     Button("Delete Task", role: .destructive) { deleting = true }
                 }
             }
             .navigationTitle("Task")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Edit") { editing = true } }
-            .sheet(isPresented: $editing) { TaskEditor(task: task) }
+            .toolbar { Button("Edit") { draft = task } }
+            .sheet(item: $draft) { TaskEditor(task: $0) }
             .sheet(isPresented: $backdating) {
                 CompletionEditor(task: task, entry: nil)
             }
